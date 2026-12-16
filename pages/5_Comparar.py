@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 st.set_page_config(
     page_title="Comparar Datasets — PACE Clínico",
     layout="wide",
-    page_icon="📊",
+    page_icon="⚖️",
 )
 
 # CSS
@@ -36,7 +36,7 @@ if os.path.exists(_css_path):
 st.markdown(
     """
     <div class="pace-header">
-        <h1>📊 Comparación de Datasets</h1>
+        <h1>⚖️ Comparar Datasets</h1>
         <p>Compara tu dataset principal con un segundo dataset para evaluar su comparabilidad.</p>
     </div>
     """,
@@ -49,7 +49,7 @@ st.markdown(
 df1 = st.session_state.get("uploaded_df")
 
 if df1 is None:
-    st.warning("⚠️ Por favor carga primero un dataset en la página **1 · Plan**.")
+    st.warning("⚠️ Primero carga un dataset en el Paso 1 — Plan")
     st.stop()
 
 # ------------------------------------------------------------------
@@ -210,24 +210,16 @@ else:
 # ------------------------------------------------------------------
 st.subheader("⚖️ Evaluación de Comparabilidad")
 
-shape_similar = abs(len(df1) - len(df2)) / max(len(df1), len(df2)) < 0.5
+# 2x row count rule: neither dataset is more than 2x the other
+_row_ratio = max(len(df1), len(df2)) / max(min(len(df1), len(df2)), 1)
+_rows_within_2x = _row_ratio <= 2.0
 
-verdict = (
-    "✅ Datasets comparables"
-    if col_overlap_pct > 60 and shape_similar
-    else "⚠️ Datasets con diferencias significativas"
-)
-
-if col_overlap_pct > 60 and shape_similar:
-    st.success(verdict)
+if col_overlap_pct >= 70 and _rows_within_2x:
+    st.success("✅ Datasets comparables")
+elif col_overlap_pct >= 40:
+    st.warning("⚠️ Comparabilidad moderada")
 else:
-    reasons = []
-    if col_overlap_pct <= 60:
-        reasons.append(f"solapamiento de columnas bajo ({col_overlap_pct:.1f}% < 60%)")
-    if not shape_similar:
-        size_ratio = abs(len(df1) - len(df2)) / max(len(df1), len(df2)) * 100
-        reasons.append(f"diferencia de tamaño significativa ({size_ratio:.1f}%)")
-    st.warning(f"{verdict} — Razones: {'; '.join(reasons)}.")
+    st.error("❌ Datasets muy diferentes")
 
 # Summary radar comparing both datasets
 st.subheader("📡 Radar de Comparación")

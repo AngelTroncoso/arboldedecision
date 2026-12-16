@@ -211,67 +211,75 @@ if train_button or st.session_state.get("models_trained", False):
     if not st.session_state.get("models_trained", False):
         progress_bar = st.progress(0, text="Iniciando entrenamiento…")
 
-        # Improvement #12 — wrap in spinner
-        with st.spinner("Entrenando modelos con RandomizedSearchCV (5-fold CV)…"):
-            try:
-                if problem_type == "classification":
-                    y_strat = y
-                    try:
-                        X_train, X_test, y_train, y_test = train_test_split(
-                            X, y, test_size=0.2, random_state=42, stratify=y_strat
-                        )
-                    except Exception:
-                        X_train, X_test, y_train, y_test = train_test_split(
-                            X, y, test_size=0.2, random_state=42
-                        )
-                else:
+        # Improvement #12 — custom HTML spinner
+        spinner_html = """<div style="display:flex;align-items:center;gap:12px;padding:16px;background:rgba(0,212,255,0.1);border-radius:12px;border:1px solid #00d4ff;">
+<div style="width:40px;height:40px;border:3px solid #0a0e1a;border-top:3px solid #00d4ff;border-radius:50%;animation:spin 1s linear infinite;"></div>
+<div style="color:#00d4ff;font-family:'Orbitron',sans-serif;">Entrenando modelos clínicos...</div>
+</div>
+<style>@keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}</style>"""
+        spinner_placeholder = st.empty()
+        spinner_placeholder.markdown(spinner_html, unsafe_allow_html=True)
+
+        try:
+            if problem_type == "classification":
+                y_strat = y
+                try:
+                    X_train, X_test, y_train, y_test = train_test_split(
+                        X, y, test_size=0.2, random_state=42, stratify=y_strat
+                    )
+                except Exception:
                     X_train, X_test, y_train, y_test = train_test_split(
                         X, y, test_size=0.2, random_state=42
                     )
+            else:
+                X_train, X_test, y_train, y_test = train_test_split(
+                    X, y, test_size=0.2, random_state=42
+                )
 
-                progress_bar.progress(20, text="Dividiendo datos…")
+            progress_bar.progress(20, text="Dividiendo datos…")
 
-                results = train_all_models(X_train, y_train, problem_type)
-                progress_bar.progress(80, text="Evaluando modelos…")
+            results = train_all_models(X_train, y_train, problem_type)
+            progress_bar.progress(80, text="Evaluando modelos…")
 
-                for name, res in results.items():
-                    if res.get("model") is None:
-                        res["test_metrics"] = {}
-                        continue
-                    try:
-                        y_test_eval = y_test
-                        if name == "XGBoost" and problem_type == "classification" and res.get("label_encoder"):
-                            le = res["label_encoder"]
-                            known = set(le.classes_)
-                            y_test_eval = y_test.map(lambda v: le.transform([v])[0] if v in known else -1)
-                        metrics = evaluate_model(res["model"], X_test, y_test_eval, problem_type)
-                        res["test_metrics"] = metrics
-                    except Exception as exc:
-                        res["test_metrics"] = {"error": str(exc)}
+            for name, res in results.items():
+                if res.get("model") is None:
+                    res["test_metrics"] = {}
+                    continue
+                try:
+                    y_test_eval = y_test
+                    if name == "XGBoost" and problem_type == "classification" and res.get("label_encoder"):
+                        le = res["label_encoder"]
+                        known = set(le.classes_)
+                        y_test_eval = y_test.map(lambda v: le.transform([v])[0] if v in known else -1)
+                    metrics = evaluate_model(res["model"], X_test, y_test_eval, problem_type)
+                    res["test_metrics"] = metrics
+                except Exception as exc:
+                    res["test_metrics"] = {"error": str(exc)}
 
-                progress_bar.progress(100, text="¡Listo!")
-                time.sleep(0.3)
-                progress_bar.empty()
+            progress_bar.progress(100, text="¡Listo!")
+            time.sleep(0.3)
+            progress_bar.empty()
+            spinner_placeholder.empty()
 
-                st.session_state.all_model_results = results
-                st.session_state.models_trained = True
+            st.session_state.all_model_results = results
+            st.session_state.models_trained = True
 
-                valid = {n: r for n, r in results.items() if r.get("model") is not None and not np.isnan(r.get("cv_score", float("nan")))}
-                if valid:
-                    best_name = max(valid, key=lambda n: valid[n]["cv_score"])
-                    st.session_state.best_model = valid[best_name]["model"]
-                    st.session_state.best_model_name = best_name
-                    st.session_state.evaluation_results = valid[best_name].get("test_metrics", {})
-                    # Store best score for dashboard
-                    st.session_state.best_score = valid[best_name].get("cv_score")
+            valid = {n: r for n, r in results.items() if r.get("model") is not None and not np.isnan(r.get("cv_score", float("nan")))}
+            if valid:
+                best_name = max(valid, key=lambda n: valid[n]["cv_score"])
+                st.session_state.best_model = valid[best_name]["model"]
+                st.session_state.best_model_name = best_name
+                st.session_state.evaluation_results = valid[best_name].get("test_metrics", {})
+                # Store best score for dashboard
+                st.session_state.best_score = valid[best_name].get("cv_score")
 
-                # Improvement #12 — balloons after best model identified
-                st.balloons()
-                st.rerun()
+            # Improvement #12 — balloons after best model identified
+            st.balloons()
+            st.rerun()
 
-            except Exception as exc:
-                st.error(f"❌ Error durante el entrenamiento: {exc}")
-                st.stop()
+        except Exception as exc:
+            spinner_placeholder.empty()
+            st.error(f"❌ Error durante el entrenamiento: {exc}")
 
     # --- Results are available ---
     results = st.session_state.all_model_results
