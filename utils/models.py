@@ -123,8 +123,7 @@ def _build_candidate_models(problem_type: str):
         }
         if _HAS_XGB:
             candidates["XGBoost"] = (
-                XGBClassifier(random_state=42, eval_metric="logloss",
-                              use_label_encoder=False, verbosity=0),
+                XGBClassifier(random_state=42, eval_metric="logloss", verbosity=0),
                 {
                     "n_estimators": [50, 100, 200],
                     "learning_rate": [0.05, 0.1],
