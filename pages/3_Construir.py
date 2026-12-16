@@ -51,6 +51,8 @@ from utils.visualizations import (
     plot_residuals,
     plot_feature_importance,
     plot_decision_tree,
+    plot_interactive_tree,
+    plot_model_radar,
 )
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder
@@ -71,6 +73,42 @@ st.markdown(
     <div class="pace-header">
         <h1>🔧 Paso 3: CONSTRUCCIÓN DE MODELOS</h1>
         <p>Entrena y compara Árboles de Decisión, Bosque Aleatorio, GBM y XGBoost con ajuste automático.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# ------------------------------------------------------------------
+# Improvement #1 — PACE step indicator (step 3 active)
+# ------------------------------------------------------------------
+st.markdown(
+    """
+    <div style="display:flex;justify-content:center;gap:2rem;margin:1rem 0 1.5rem;flex-wrap:wrap;">
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;border:2px solid #00d4ff;color:#00d4ff;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;">1</div>
+            <div style="font-size:0.75rem;color:#8892a4;margin-top:0.4rem;font-family:'Inter',sans-serif;">Plan</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;border:2px solid #00d4ff;color:#00d4ff;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;">2</div>
+            <div style="font-size:0.75rem;color:#8892a4;margin-top:0.4rem;font-family:'Inter',sans-serif;">Análisis</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;background:#00d4ff;color:#0a0e1a;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;
+                        box-shadow:0 0 16px #00d4ff;">3</div>
+            <div style="font-size:0.75rem;color:#00d4ff;margin-top:0.4rem;font-family:'Inter',sans-serif;">Construir</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;border:2px solid #00d4ff;color:#00d4ff;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;">4</div>
+            <div style="font-size:0.75rem;color:#8892a4;margin-top:0.4rem;font-family:'Inter',sans-serif;">Ejecutar</div>
+        </div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -106,7 +144,7 @@ with st.spinner("Preprocesando datos…"):
         st.error(f"❌ Error en preprocesamiento: {exc}")
         st.stop()
 
-# Feature names after transformation (preserve order: numeric first, then categorical)
+# Feature names after transformation
 numeric_feats = df[feature_cols].select_dtypes(include=[np.number]).columns.tolist()
 categorical_feats = df[feature_cols].select_dtypes(exclude=[np.number]).columns.tolist()
 feature_names_out = numeric_feats + categorical_feats
@@ -173,9 +211,9 @@ if train_button or st.session_state.get("models_trained", False):
     if not st.session_state.get("models_trained", False):
         progress_bar = st.progress(0, text="Iniciando entrenamiento…")
 
-        with st.spinner("Entrenando todos los modelos con RandomizedSearchCV (5-fold CV)…"):
+        # Improvement #12 — wrap in spinner
+        with st.spinner("Entrenando modelos con RandomizedSearchCV (5-fold CV)…"):
             try:
-                # Stratify only for classification
                 if problem_type == "classification":
                     y_strat = y
                     try:
@@ -196,17 +234,14 @@ if train_button or st.session_state.get("models_trained", False):
                 results = train_all_models(X_train, y_train, problem_type)
                 progress_bar.progress(80, text="Evaluando modelos…")
 
-                # Evaluate each model on the test set
                 for name, res in results.items():
                     if res.get("model") is None:
                         res["test_metrics"] = {}
                         continue
                     try:
-                        # XGBoost classification needs encoded y_test
                         y_test_eval = y_test
                         if name == "XGBoost" and problem_type == "classification" and res.get("label_encoder"):
                             le = res["label_encoder"]
-                            # Only transform labels that were seen during training
                             known = set(le.classes_)
                             y_test_eval = y_test.map(lambda v: le.transform([v])[0] if v in known else -1)
                         metrics = evaluate_model(res["model"], X_test, y_test_eval, problem_type)
@@ -221,14 +256,17 @@ if train_button or st.session_state.get("models_trained", False):
                 st.session_state.all_model_results = results
                 st.session_state.models_trained = True
 
-                # Determine best model by CV score
                 valid = {n: r for n, r in results.items() if r.get("model") is not None and not np.isnan(r.get("cv_score", float("nan")))}
                 if valid:
                     best_name = max(valid, key=lambda n: valid[n]["cv_score"])
                     st.session_state.best_model = valid[best_name]["model"]
                     st.session_state.best_model_name = best_name
                     st.session_state.evaluation_results = valid[best_name].get("test_metrics", {})
+                    # Store best score for dashboard
+                    st.session_state.best_score = valid[best_name].get("cv_score")
 
+                # Improvement #12 — balloons after best model identified
+                st.balloons()
                 st.rerun()
 
             except Exception as exc:
@@ -263,12 +301,59 @@ if train_button or st.session_state.get("models_trained", False):
         compare_df = pd.DataFrame(rows).sort_values("Score CV (5-fold)", ascending=False).reset_index(drop=True)
         st.dataframe(compare_df, use_container_width=True)
 
-        # --- Best model badge ---
         best_name = st.session_state.get("best_model_name", "")
         st.success(
             f"⭐ **Modelo Recomendado:** {best_name} — "
             f"Score CV = {results[best_name]['cv_score']:.4f}"
         )
+
+        # ------------------------------------------------------------------
+        # Improvement #6 — Model Radar Chart
+        # ------------------------------------------------------------------
+        st.subheader("📡 Radar de Comparación de Modelos")
+
+        try:
+            models_metrics_for_radar = {}
+            for name, res in results.items():
+                tm = res.get("test_metrics", {})
+                if tm and "error" not in tm:
+                    models_metrics_for_radar[name] = tm
+            if models_metrics_for_radar:
+                fig_radar = plot_model_radar(models_metrics_for_radar, is_classification=(problem_type == "classification"))
+                st.plotly_chart(fig_radar, use_container_width=True)
+        except Exception as exc:
+            st.error(f"Error generando radar: {exc}")
+
+        # ------------------------------------------------------------------
+        # Improvement #6 — Podium
+        # ------------------------------------------------------------------
+        st.subheader("🏆 Podio de Modelos")
+
+        try:
+            primary_key = "accuracy" if problem_type == "classification" else "r2"
+            podium_data = []
+            for name, res in results.items():
+                tm = res.get("test_metrics", {})
+                score = tm.get(primary_key, float("nan"))
+                if not np.isnan(score):
+                    podium_data.append((name, score))
+            podium_data.sort(key=lambda x: -x[1])
+
+            medals = ["🥇", "🥈", "🥉"]
+            if podium_data:
+                podium_html = '<div class="podium-row">'
+                for idx, (m_name, m_score) in enumerate(podium_data[:3]):
+                    medal = medals[idx] if idx < len(medals) else "🏅"
+                    podium_html += f"""
+                    <div class="podium-card">
+                        <span class="podium-medal">{medal}</span>
+                        <div class="podium-name">{m_name}</div>
+                        <div class="podium-score">{m_score*100:.1f}%</div>
+                    </div>"""
+                podium_html += "</div>"
+                st.markdown(podium_html, unsafe_allow_html=True)
+        except Exception as exc:
+            st.error(f"Error generando podio: {exc}")
 
         # --- Metric cards for best model ---
         best_metrics = results.get(best_name, {}).get("test_metrics", {})
@@ -286,7 +371,6 @@ if train_button or st.session_state.get("models_trained", False):
         # --- Confusion matrix or residuals ---
         best_model = st.session_state.best_model
         if best_model is not None:
-            # Rebuild test set
             try:
                 if problem_type == "classification":
                     try:
@@ -325,7 +409,9 @@ if train_button or st.session_state.get("models_trained", False):
             except Exception as exc:
                 st.error(f"Error generando gráfico de evaluación: {exc}")
 
-        # --- Decision tree visualization ---
+        # ------------------------------------------------------------------
+        # Improvement #7 — Interactive Decision Tree + fallback matplotlib
+        # ------------------------------------------------------------------
         st.subheader("🌳 Visualización del Árbol de Decisión")
 
         dt_model = None
@@ -335,14 +421,23 @@ if train_button or st.session_state.get("models_trained", False):
                 break
 
         if dt_model is not None:
+            # Try interactive Plotly tree first
             try:
-                class_names = None
+                class_names_tree = None
                 if problem_type == "classification":
-                    class_names = sorted(y.unique())
-                fig_tree = plot_decision_tree(dt_model, feature_names_out, class_names, max_depth=4)
-                st.pyplot(fig_tree)
-            except Exception as exc:
-                st.error(f"No se pudo visualizar el árbol: {exc}")
+                    class_names_tree = sorted(y.unique())
+                fig_int_tree = plot_interactive_tree(dt_model, feature_names_out, class_names_tree, max_depth=4)
+                st.plotly_chart(fig_int_tree, use_container_width=True)
+            except Exception as exc_interactive:
+                st.warning(f"Árbol interactivo no disponible: {exc_interactive}. Mostrando vista estática.")
+                try:
+                    class_names = None
+                    if problem_type == "classification":
+                        class_names = sorted(y.unique())
+                    fig_tree = plot_decision_tree(dt_model, feature_names_out, class_names, max_depth=4)
+                    st.pyplot(fig_tree)
+                except Exception as exc_static:
+                    st.error(f"No se pudo visualizar el árbol: {exc_static}")
         else:
             st.info("El Árbol de Decisión no está disponible para visualización.")
 

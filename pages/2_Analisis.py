@@ -36,15 +36,54 @@ from utils.preprocessing import detect_clinical_columns
 from utils.visualizations import (
     plot_distribution,
     plot_correlation_heatmap,
+    plot_correlation_heatmap_plotly,
     plot_missing_heatmap,
     plot_class_balance,
     plot_feature_importance,
+    plot_3d_scatter,
+    plot_histogram_plotly,
 )
 
 df: pd.DataFrame = st.session_state.uploaded_df
 target_col: str = st.session_state.get("target_col", "")
 problem_type: str = st.session_state.get("problem_type", "classification")
 clinical_context: str = st.session_state.get("clinical_context", "General")
+
+# ------------------------------------------------------------------
+# Improvement #1 — PACE step indicator (step 2 active)
+# ------------------------------------------------------------------
+st.markdown(
+    """
+    <div style="display:flex;justify-content:center;gap:2rem;margin:1rem 0 1.5rem;flex-wrap:wrap;">
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;border:2px solid #00d4ff;color:#00d4ff;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;">1</div>
+            <div style="font-size:0.75rem;color:#8892a4;margin-top:0.4rem;font-family:'Inter',sans-serif;">Plan</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;background:#00d4ff;color:#0a0e1a;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;
+                        box-shadow:0 0 16px #00d4ff;">2</div>
+            <div style="font-size:0.75rem;color:#00d4ff;margin-top:0.4rem;font-family:'Inter',sans-serif;">Análisis</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;border:2px solid #00d4ff;color:#00d4ff;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;">3</div>
+            <div style="font-size:0.75rem;color:#8892a4;margin-top:0.4rem;font-family:'Inter',sans-serif;">Construir</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;border:2px solid #00d4ff;color:#00d4ff;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;">4</div>
+            <div style="font-size:0.75rem;color:#8892a4;margin-top:0.4rem;font-family:'Inter',sans-serif;">Ejecutar</div>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 # ------------------------------------------------------------------
 # Header
@@ -78,7 +117,7 @@ st.markdown(
 )
 
 # ------------------------------------------------------------------
-# 2. Distribution plots (numeric columns, 2-column grid)
+# 2. Distribution plots — Improvement #3: use Plotly histogram
 # ------------------------------------------------------------------
 st.subheader("2. Distribuciones de variables numéricas")
 
@@ -87,6 +126,15 @@ if target_col in numeric_cols and problem_type == "classification":
     numeric_cols = [c for c in numeric_cols if c != target_col]
 
 if numeric_cols:
+    # Improvement #3: show Plotly interactive histogram for first numeric col
+    first_col = numeric_cols[0]
+    try:
+        fig_hist_plotly = plot_histogram_plotly(df, first_col)
+        st.plotly_chart(fig_hist_plotly, use_container_width=True)
+    except Exception as exc:
+        st.error(f"No se pudo graficar histograma interactivo: {exc}")
+
+    # Remaining columns in 2-column grid
     for i in range(0, len(numeric_cols), 2):
         cols = st.columns(2)
         for j, col_name in enumerate(numeric_cols[i: i + 2]):
@@ -111,15 +159,40 @@ st.markdown(
 )
 
 # ------------------------------------------------------------------
-# 3. Correlation heatmap
+# 3. Correlation heatmap — Improvement #3: use Plotly interactive version
 # ------------------------------------------------------------------
 st.subheader("3. Mapa de correlaciones")
 
 try:
-    fig_corr = plot_correlation_heatmap(df)
+    fig_corr = plot_correlation_heatmap_plotly(df)
     st.plotly_chart(fig_corr, use_container_width=True)
 except Exception as exc:
     st.error(f"Error generando mapa de correlaciones: {exc}")
+
+# Improvement #5 — AI narrative for correlations
+try:
+    corr_matrix = df.select_dtypes(include="number").corr()
+    if corr_matrix.shape[0] > 1:
+        upper = corr_matrix.where(np.triu(np.ones(corr_matrix.shape), k=1).astype(bool))
+        stacked = upper.stack()
+        if len(stacked) > 0:
+            abs_stacked = stacked.abs()
+            max_corr_idx = abs_stacked.idxmax()
+            max_val = stacked.loc[max_corr_idx]
+            abs_val = abs(max_val)
+            if abs_val > 0.8:
+                severity_msg = "Esto indica posible multicolinealidad, considera eliminar una de estas variables."
+            elif abs_val > 0.5:
+                severity_msg = "Existe una relación moderada entre estas variables."
+            else:
+                severity_msg = "Las variables muestran baja correlación lineal."
+            narrative_corr = (
+                f"🤖 La correlación más alta es entre **{max_corr_idx[0]}** y **{max_corr_idx[1]}** "
+                f"con r={max_val:.3f}. {severity_msg}"
+            )
+            st.info(narrative_corr)
+except Exception:
+    pass
 
 st.markdown(
     """
@@ -143,6 +216,35 @@ try:
     st.pyplot(fig_miss)
 except Exception as exc:
     st.error(f"Error generando mapa de valores faltantes: {exc}")
+
+# Improvement #5 — AI narrative for missing values
+try:
+    missing = df.isnull().sum()
+    missing_cols = missing[missing > 0]
+    if len(missing_cols) > 0:
+        total_missing = int(missing_cols.sum())
+        total_cells = df.shape[0] * df.shape[1]
+        pct_missing = total_missing / max(total_cells, 1) * 100
+        top_missing = missing_cols.nlargest(3).index.tolist()
+        # Recommend imputation method based on dominant dtype
+        num_missing_cols = [c for c in missing_cols.index if pd.api.types.is_numeric_dtype(df[c])]
+        cat_missing_cols = [c for c in missing_cols.index if not pd.api.types.is_numeric_dtype(df[c])]
+        if len(num_missing_cols) >= len(cat_missing_cols):
+            impute_method = "mediana"
+        else:
+            impute_method = "moda"
+        narrative_missing = (
+            f"🤖 Se detectaron **{total_missing}** valores faltantes en **{len(missing_cols)}** columnas "
+            f"(**{pct_missing:.1f}%** del total). "
+            f"Las columnas más afectadas son: {', '.join(top_missing)}. "
+            f"Se recomienda imputación con **{impute_method}** "
+            f"({'numérica' if impute_method == 'mediana' else 'categórica'})."
+        )
+        st.info(narrative_missing)
+    else:
+        st.info("🤖 No se detectaron valores faltantes en el dataset. La completitud es del 100%.")
+except Exception:
+    pass
 
 st.markdown(
     """
@@ -190,7 +292,7 @@ if problem_type == "classification" and target_col and target_col in df.columns:
     )
 
 # ------------------------------------------------------------------
-# 6. Outlier detection
+# 6. Outlier detection — Improvement #5 AI narrative
 # ------------------------------------------------------------------
 st.subheader("6. Detección de valores atípicos (IQR)")
 
@@ -213,6 +315,22 @@ if outlier_summary:
         st.warning(
             f"{severity} **{col_name}**: {n_out} valores atípicos ({pct:.1f}% del total)"
         )
+    # Improvement #5 — outlier AI narrative
+    try:
+        total_outliers = sum(outlier_summary.values())
+        pct_total = total_outliers / max(len(df), 1) * 100
+        if pct_total > 5:
+            outlier_recommendation = "Se recomienda revisar estos registros antes del modelado."
+        else:
+            outlier_recommendation = "El impacto en el modelado es bajo."
+        narrative_outlier = (
+            f"🤖 Se identificaron **{total_outliers}** outliers en **{len(outlier_summary)}** columnas "
+            f"usando el método IQR. Representan el **{pct_total:.1f}%** del dataset. "
+            f"{outlier_recommendation}"
+        )
+        st.info(narrative_outlier)
+    except Exception:
+        pass
 else:
     st.success("✅ No se detectaron valores atípicos significativos con el método IQR.")
 
@@ -229,9 +347,36 @@ st.markdown(
 )
 
 # ------------------------------------------------------------------
-# 7. Mutual information feature pre-screen
+# 7. 3D Scatter — Improvement #3: show when feature importances available
 # ------------------------------------------------------------------
-st.subheader("7. Pre-selección de características (Información Mutua)")
+feature_importances_avail = st.session_state.get("feature_names_out") and st.session_state.get("all_model_results")
+
+if feature_importances_avail:
+    st.subheader("7. Visualización 3D — Top Características")
+    try:
+        from utils.models import get_feature_importances
+        all_results = st.session_state.get("all_model_results", {})
+        fi_model = None
+        for mname in ["Bosque Aleatorio", "XGBoost", "GBM"]:
+            if mname in all_results and all_results[mname].get("model") is not None:
+                fi_model = all_results[mname]["model"]
+                break
+        if fi_model is None and all_results:
+            fi_model = list(all_results.values())[0].get("model")
+
+        if fi_model is not None and target_col:
+            feature_names_out = st.session_state.get("feature_names_out", [])
+            fi_df = get_feature_importances(fi_model, feature_names_out)
+            fig_3d = plot_3d_scatter(df, fi_df, target_col)
+            if fig_3d is not None:
+                st.plotly_chart(fig_3d, use_container_width=True)
+    except Exception as exc:
+        st.error(f"No se pudo generar el gráfico 3D: {exc}")
+
+# ------------------------------------------------------------------
+# 8. Mutual information feature pre-screen
+# ------------------------------------------------------------------
+st.subheader("8. Pre-selección de características (Información Mutua)")
 
 feature_cols = st.session_state.get("feature_cols", [])
 if feature_cols and target_col and target_col in df.columns:
@@ -240,10 +385,8 @@ if feature_cols and target_col and target_col in df.columns:
             mutual_info_classif, mutual_info_regression
         )
         from sklearn.impute import SimpleImputer
-        import pandas as pd
 
         X_mi = df[feature_cols].copy()
-        # Encode categoricals for MI
         for c in X_mi.select_dtypes(include="object").columns:
             X_mi[c] = X_mi[c].astype("category").cat.codes
         imp = SimpleImputer(strategy="median")
@@ -251,7 +394,6 @@ if feature_cols and target_col and target_col in df.columns:
         y_mi = df[target_col]
 
         if problem_type == "classification":
-            # Encode target if needed
             if y_mi.dtype == object:
                 y_mi = y_mi.astype("category").cat.codes
             mi_scores = mutual_info_classif(X_mi_arr, y_mi, random_state=42)
@@ -276,9 +418,9 @@ else:
     st.info("Configura la variable objetivo y características en el Paso 1 para ver este análisis.")
 
 # ------------------------------------------------------------------
-# 8. Clinical column detection
+# 9. Clinical column detection
 # ------------------------------------------------------------------
-st.subheader("8. Detección de columnas clínicas")
+st.subheader("9. Detección de columnas clínicas")
 
 try:
     clinical_cols = detect_clinical_columns(df)

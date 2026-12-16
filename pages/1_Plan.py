@@ -6,6 +6,7 @@ PACE Step 1 — Planificación
 import os
 import streamlit as st
 import pandas as pd
+import plotly.graph_objects as go
 
 # ------------------------------------------------------------------
 # Page config
@@ -40,6 +41,7 @@ _defaults = {
     "models_trained": False,
     "best_model": None,
     "best_model_name": None,
+    "best_score": None,
     "preprocessor": None,
     "X_transformed": None,
     "y": None,
@@ -49,10 +51,47 @@ _defaults = {
     "elbow_scores": None,
     "elbow_point": None,
     "feature_names_out": [],
+    "last_individual_prediction": None,
 }
 for k, v in _defaults.items():
     if k not in st.session_state:
         st.session_state[k] = v
+
+# ------------------------------------------------------------------
+# Improvement #1 — PACE step indicator (step 1 active)
+# ------------------------------------------------------------------
+st.markdown(
+    """
+    <div style="display:flex;justify-content:center;gap:2rem;margin:1rem 0 1.5rem;flex-wrap:wrap;">
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;background:#00d4ff;color:#0a0e1a;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;
+                        box-shadow:0 0 16px #00d4ff;">1</div>
+            <div style="font-size:0.75rem;color:#00d4ff;margin-top:0.4rem;font-family:'Inter',sans-serif;">Plan</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;border:2px solid #00d4ff;color:#00d4ff;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;">2</div>
+            <div style="font-size:0.75rem;color:#8892a4;margin-top:0.4rem;font-family:'Inter',sans-serif;">Análisis</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;border:2px solid #00d4ff;color:#00d4ff;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;">3</div>
+            <div style="font-size:0.75rem;color:#8892a4;margin-top:0.4rem;font-family:'Inter',sans-serif;">Construir</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;border:2px solid #00d4ff;color:#00d4ff;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;">4</div>
+            <div style="font-size:0.75rem;color:#8892a4;margin-top:0.4rem;font-family:'Inter',sans-serif;">Ejecutar</div>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 # ------------------------------------------------------------------
 # Header
@@ -98,7 +137,7 @@ uploaded_file = st.file_uploader(
 
 if uploaded_file is not None:
     with st.spinner("Cargando archivo…"):
-        df, error_msg = load_file(uploaded_file)
+        df_loaded, error_msg = load_file(uploaded_file)
 
     if error_msg:
         st.error(f"❌ Error al cargar el archivo: {error_msg}")
@@ -107,10 +146,144 @@ if uploaded_file is not None:
                 "El PDF no contiene tablas estructuradas. "
                 "Se recomienda usar formato CSV o Excel."
             )
-    elif df is not None and not df.empty:
-        st.session_state.uploaded_df = df
-        st.success(f"✅ Archivo cargado correctamente: **{uploaded_file.name}** — "
-                   f"{df.shape[0]:,} filas × {df.shape[1]} columnas")
+    elif df_loaded is not None and not df_loaded.empty:
+        st.session_state.uploaded_df = df_loaded
+        st.success(
+            f"✅ Archivo cargado correctamente: **{uploaded_file.name}** — "
+            f"{df_loaded.shape[0]:,} filas × {df_loaded.shape[1]} columnas"
+        )
+
+        # Improvement #12 — toast notification after successful upload
+        st.toast(
+            f"✅ Archivo cargado: {uploaded_file.name} | "
+            f"{df_loaded.shape[0]} filas × {df_loaded.shape[1]} columnas",
+            icon="📁",
+        )
+
+        # ------------------------------------------------------------------
+        # Improvement #4 — Styled file card
+        # ------------------------------------------------------------------
+        file_size_bytes = uploaded_file.size if hasattr(uploaded_file, "size") else 0
+        if file_size_bytes >= 1024 * 1024:
+            size_str = f"{file_size_bytes / (1024*1024):.2f} MB"
+        else:
+            size_str = f"{file_size_bytes / 1024:.1f} KB"
+
+        # Detect encoding hint
+        try:
+            import chardet
+            uploaded_file.seek(0)
+            raw = uploaded_file.read(4096)
+            detected = chardet.detect(raw)
+            encoding_str = detected.get("encoding", "UTF-8") or "UTF-8"
+            uploaded_file.seek(0)
+        except Exception:
+            encoding_str = "UTF-8"
+
+        st.markdown(
+            f"""
+            <div class="file-card">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"
+                     fill="none" stroke="#00d4ff" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                </svg>
+                <div class="file-card-info">
+                    <h4>{uploaded_file.name}</h4>
+                    <p>📦 Tamaño: {size_str} &nbsp;|&nbsp;
+                       📐 Dimensiones: {df_loaded.shape[0]:,} filas × {df_loaded.shape[1]} columnas &nbsp;|&nbsp;
+                       🔤 Codificación detectada: {encoding_str}</p>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        # ------------------------------------------------------------------
+        # Improvement #4 — Data Quality Radar Chart
+        # ------------------------------------------------------------------
+        st.subheader("📊 Radar de Calidad del Dataset")
+
+        try:
+            # Dimension 1: Completitud — % non-null values
+            completitud = df_loaded.notna().mean().mean() * 100
+
+            # Dimension 2: Unicidad — % non-duplicate rows
+            unicidad = min(df_loaded.drop_duplicates().shape[0] / max(len(df_loaded), 1) * 100, 100.0)
+
+            # Dimension 3: Consistencia — % numeric cols with no mixed types
+            numeric_cols_count = len(df_loaded.select_dtypes(include="number").columns)
+            consistencia = (numeric_cols_count / max(df_loaded.shape[1], 1)) * 100
+
+            # Dimension 4: Validez — % cols with no all-null
+            validez = sum(1 for c in df_loaded.columns if df_loaded[c].notna().any()) / max(df_loaded.shape[1], 1) * 100
+
+            # Dimension 5: Estructura — 100 if >2 cols AND >10 rows, else 50
+            estructura = 100.0 if (df_loaded.shape[1] > 2 and df_loaded.shape[0] > 10) else 50.0
+
+            dims = ["Completitud", "Unicidad", "Consistencia", "Validez", "Estructura"]
+            values = [completitud, unicidad, consistencia, validez, estructura]
+            values_closed = values + [values[0]]
+
+            fig_radar = go.Figure(data=go.Scatterpolar(
+                r=values_closed,
+                theta=dims + [dims[0]],
+                fill="toself",
+                fillcolor="rgba(0,212,255,0.15)",
+                line=dict(color="#00d4ff", width=2),
+                name="Calidad",
+            ))
+            fig_radar.update_layout(
+                polar=dict(
+                    radialaxis=dict(visible=True, range=[0, 100], gridcolor="rgba(255,255,255,0.1)"),
+                    angularaxis=dict(gridcolor="rgba(255,255,255,0.1)"),
+                    bgcolor="rgba(13,18,36,0.9)",
+                ),
+                template="plotly_dark",
+                title="Perfil de Calidad del Dataset",
+                margin=dict(t=60, b=40, l=40, r=40),
+                height=400,
+            )
+            st.plotly_chart(fig_radar, use_container_width=True)
+
+            # Overall quality score
+            overall_quality = sum(values) / len(values)
+
+            # SVG circle progress ring
+            radius = 45
+            circumference = 2 * 3.14159 * radius
+            dash_offset = circumference * (1 - overall_quality / 100)
+            ring_color = "#00ff88" if overall_quality >= 70 else "#ffaa00" if overall_quality >= 50 else "#ff4444"
+
+            st.markdown(
+                f"""
+                <div style="text-align:center; margin: 1rem 0;">
+                    <svg width="120" height="120" viewBox="0 0 120 120">
+                        <circle cx="60" cy="60" r="{radius}" fill="none"
+                                stroke="rgba(255,255,255,0.1)" stroke-width="8"/>
+                        <circle cx="60" cy="60" r="{radius}" fill="none"
+                                stroke="{ring_color}" stroke-width="8"
+                                stroke-dasharray="{circumference:.1f}"
+                                stroke-dashoffset="{dash_offset:.1f}"
+                                stroke-linecap="round"
+                                transform="rotate(-90 60 60)"/>
+                        <text x="60" y="55" text-anchor="middle"
+                              font-family="Orbitron,sans-serif" font-size="16"
+                              fill="{ring_color}" font-weight="700">{overall_quality:.0f}%</text>
+                        <text x="60" y="72" text-anchor="middle"
+                              font-family="Inter,sans-serif" font-size="9"
+                              fill="#8892a4">Calidad</text>
+                    </svg>
+                    <p style="color:#8892a4; font-size:0.85rem; margin-top:0.5rem;">
+                        Puntuación global del dataset
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        except Exception as exc:
+            st.warning(f"No se pudo generar el radar de calidad: {exc}")
+
     else:
         st.error("El archivo está vacío o no pudo procesarse.")
 
@@ -149,16 +322,16 @@ if df is not None:
         st.markdown("**Valores faltantes por columna:**")
         for col_name, miss_count in sorted(cols_with_missing.items(), key=lambda x: -x[1]):
             pct = miss_count / quality["total_rows"] * 100
-            bar_color = "#E63946" if pct > 30 else "#F4A261" if pct > 10 else "#2EC4B6"
+            bar_color = "#ff4444" if pct > 30 else "#ffaa00" if pct > 10 else "#00ff88"
             st.markdown(
                 f"""
                 <div style="margin:4px 0; display:flex; align-items:center; gap:10px;">
-                    <span style="min-width:180px; font-size:0.9rem;">{col_name}</span>
-                    <div style="flex:1; background:#EEE; border-radius:4px; height:14px;">
+                    <span style="min-width:180px; font-size:0.9rem; color:#e8f4fd;">{col_name}</span>
+                    <div style="flex:1; background:rgba(255,255,255,0.08); border-radius:4px; height:14px;">
                         <div style="width:{min(pct,100):.1f}%; background:{bar_color};
                                     border-radius:4px; height:14px;"></div>
                     </div>
-                    <span style="font-size:0.85rem; color:#555;">{miss_count} ({pct:.1f}%)</span>
+                    <span style="font-size:0.85rem; color:#8892a4;">{miss_count} ({pct:.1f}%)</span>
                 </div>
                 """,
                 unsafe_allow_html=True,

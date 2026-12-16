@@ -1,22 +1,311 @@
 /* =====================================================
-   Análisis Clínico PACE — Clinical Stylesheet
+   PACE Clinical Analysis — Futuristic Dark Theme
    ===================================================== */
 
-/* Base */
-body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    background-color: #FFFFFF;
-    color: #1A1A2E;
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;600&display=swap');
+
+/* ── Custom Properties ─────────────────────────────── */
+:root {
+    --bg-primary: #0a0e1a;
+    --bg-secondary: #0d1224;
+    --bg-card: rgba(13, 20, 40, 0.85);
+    --accent-blue: #00d4ff;
+    --accent-green: #00ff88;
+    --accent-purple: #7c3aed;
+    --text-primary: #e8f4fd;
+    --text-secondary: #8892a4;
 }
 
-/* PACE Header */
+/* ── Global Body / App ──────────────────────────────── */
+body,
+.stApp,
+[data-testid="stAppViewContainer"] {
+    background-color: #0a0e1a !important;
+    color: var(--text-primary) !important;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+}
+
+[data-testid="stMain"],
+[data-testid="block-container"] {
+    background-color: #0a0e1a !important;
+}
+
+/* ── Hide Default Header & Footer ────────────────────── */
+#MainMenu,
+header[data-testid="stHeader"],
+footer {
+    visibility: hidden;
+    height: 0;
+}
+
+/* ── Sidebar ────────────────────────────────────────── */
+[data-testid="stSidebar"],
+section[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #0d1224 0%, #1a0533 100%) !important;
+    border-right: 1px solid rgba(0, 212, 255, 0.15) !important;
+}
+
+[data-testid="stSidebar"] .stMarkdown,
+[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] span {
+    color: var(--text-primary) !important;
+}
+
+[data-testid="stSidebarNav"] a {
+    color: var(--text-secondary) !important;
+    transition: all 0.3s ease;
+    border-radius: 8px;
+    padding: 6px 12px;
+}
+
+[data-testid="stSidebarNav"] a:hover {
+    color: var(--accent-blue) !important;
+    background: rgba(0, 212, 255, 0.08) !important;
+    text-shadow: 0 0 8px rgba(0, 212, 255, 0.5);
+}
+
+/* ── Buttons ────────────────────────────────────────── */
+.stButton > button {
+    background: transparent !important;
+    color: var(--accent-blue) !important;
+    border: 1px solid var(--accent-blue) !important;
+    border-radius: 8px !important;
+    font-family: 'Inter', sans-serif !important;
+    font-weight: 600 !important;
+    transition: all 0.3s ease !important;
+}
+
+.stButton > button:hover {
+    background: rgba(0, 212, 255, 0.12) !important;
+    box-shadow: 0 0 16px rgba(0, 212, 255, 0.4) !important;
+    transform: translateY(-2px) !important;
+}
+
+.stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, rgba(0,212,255,0.15), rgba(124,58,237,0.15)) !important;
+    border: 1px solid var(--accent-blue) !important;
+}
+
+/* ── Metrics ────────────────────────────────────────── */
+[data-testid="stMetric"] {
+    background: var(--bg-card) !important;
+    backdrop-filter: blur(16px) !important;
+    border: 1px solid rgba(0, 212, 255, 0.2) !important;
+    border-radius: 16px !important;
+    padding: 1rem !important;
+}
+
+[data-testid="stMetricLabel"] {
+    color: var(--text-secondary) !important;
+}
+
+[data-testid="stMetricValue"] {
+    color: var(--accent-blue) !important;
+    font-family: 'Orbitron', sans-serif !important;
+}
+
+/* ── Dataframes / Tables ────────────────────────────── */
+[data-testid="stDataFrame"],
+.dataframe {
+    background: var(--bg-card) !important;
+    border: 1px solid rgba(0, 212, 255, 0.15) !important;
+    border-radius: 12px !important;
+}
+
+/* ── Expanders ──────────────────────────────────────── */
+[data-testid="stExpander"] {
+    background: var(--bg-card) !important;
+    border: 1px solid rgba(0, 212, 255, 0.15) !important;
+    border-radius: 12px !important;
+}
+
+/* ── Selectbox / Multiselect ────────────────────────── */
+[data-testid="stSelectbox"],
+[data-testid="stMultiSelect"] {
+    background: var(--bg-secondary) !important;
+}
+
+/* ── Plotly Charts ──────────────────────────────────── */
+.js-plotly-plot {
+    border-radius: 12px !important;
+    overflow: hidden !important;
+}
+
+/* ══════════════════════════════════════════════════════
+   COMPONENT CLASSES
+   ══════════════════════════════════════════════════════ */
+
+/* ── Hero Banner ────────────────────────────────────── */
+@keyframes gradient-shift {
+    0%   { background-position: 0% 50%; }
+    50%  { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+}
+
+.hero-banner {
+    background: linear-gradient(135deg, #0a0e1a, #0d1224, #1a0533, #0a1a2e);
+    background-size: 400% 400%;
+    animation: gradient-shift 8s ease infinite;
+    padding: 3rem 2rem;
+    border-radius: 20px;
+    margin-bottom: 2rem;
+    border: 1px solid rgba(0, 212, 255, 0.3);
+    text-align: center;
+}
+
+.hero-banner h1 {
+    font-family: 'Orbitron', sans-serif !important;
+    font-size: 2.4rem;
+    font-weight: 900;
+    color: var(--accent-blue);
+    margin: 1rem 0 0.5rem;
+    text-shadow: 0 0 20px rgba(0, 212, 255, 0.5);
+    letter-spacing: 2px;
+}
+
+.hero-banner p {
+    color: var(--text-secondary);
+    font-size: 1.05rem;
+    margin: 0 0 1.5rem;
+}
+
+/* ── PACE Progress Circles ──────────────────────────── */
+.pace-steps-row {
+    display: flex;
+    justify-content: center;
+    gap: 1.5rem;
+    margin-top: 1.5rem;
+    flex-wrap: wrap;
+}
+
+.pace-step {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 2px solid var(--accent-blue);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    color: var(--accent-blue);
+    font-size: 1rem;
+    cursor: default;
+    transition: all 0.3s ease;
+}
+
+.pace-step.active {
+    background: var(--accent-blue);
+    color: #0a0e1a;
+    box-shadow: 0 0 16px var(--accent-blue);
+}
+
+.pace-step-label {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    text-align: center;
+    margin-top: 0.4rem;
+    font-family: 'Inter', sans-serif;
+    letter-spacing: 0.5px;
+}
+
+.pace-step-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+/* ── Metric Card ────────────────────────────────────── */
+.metric-card {
+    background: var(--bg-card);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(0, 212, 255, 0.2);
+    border-radius: 16px;
+    padding: 1.5rem;
+    text-align: center;
+    transition: all 0.3s ease;
+    height: 100%;
+}
+
+.metric-card:hover {
+    box-shadow: 0 0 24px rgba(0, 212, 255, 0.4);
+    transform: translateY(-4px);
+}
+
+.metric-card .metric-value {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.8rem;
+    font-weight: 700;
+    color: var(--accent-blue);
+    line-height: 1.1;
+}
+
+.metric-card .metric-label {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    margin-top: 0.3rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.metric-card .metric-sublabel {
+    font-size: 0.78rem;
+    color: var(--accent-green);
+    margin-top: 0.2rem;
+}
+
+/* ── Pulsing Dot ────────────────────────────────────── */
+@keyframes pulse-dot {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(0, 255, 136, 0.7); }
+    50%       { box-shadow: 0 0 0 10px rgba(0, 255, 136, 0); }
+}
+
+.pulse-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent-green);
+    display: inline-block;
+    animation: pulse-dot 2s infinite;
+}
+
+/* ── DNA Spinner ────────────────────────────────────── */
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.dna-spinner {
+    width: 48px;
+    height: 48px;
+    border: 4px solid transparent;
+    border-top: 4px solid var(--accent-blue);
+    border-right: 4px solid var(--accent-green);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    display: inline-block;
+}
+
+/* ── Typing Animation ───────────────────────────────── */
+@keyframes typing {
+    from { width: 0; }
+    to   { width: 100%; }
+}
+
+.typing-text {
+    overflow: hidden;
+    white-space: nowrap;
+    animation: typing 2s steps(40, end);
+}
+
+/* ── PACE Header (kept for page headers) ────────────── */
 .pace-header {
-    background: linear-gradient(135deg, #0077B6 0%, #00B4D8 100%);
-    color: #FFFFFF;
+    background: linear-gradient(135deg, #0d1a2e 0%, #1a0533 100%);
+    color: var(--text-primary);
     padding: 1.5rem 2rem;
     border-radius: 12px;
     margin-bottom: 1.5rem;
-    box-shadow: 0 4px 16px rgba(0, 119, 182, 0.25);
+    border: 1px solid rgba(0, 212, 255, 0.25);
+    box-shadow: 0 4px 24px rgba(0, 212, 255, 0.1);
 }
 
 .pace-header h1 {
@@ -24,67 +313,40 @@ body {
     font-size: 1.8rem;
     font-weight: 700;
     letter-spacing: -0.5px;
+    color: var(--accent-blue);
+    font-family: 'Orbitron', sans-serif;
 }
 
 .pace-header p {
     margin: 0.4rem 0 0 0;
     font-size: 0.95rem;
-    opacity: 0.9;
+    opacity: 0.85;
+    color: var(--text-secondary);
 }
 
-/* Recommendation Box */
+/* ── Recommendation Box ─────────────────────────────── */
 .recommendation-box {
-    background-color: #EAF6FB;
-    border-left: 4px solid #00B4D8;
+    background: rgba(0, 212, 255, 0.07);
+    border-left: 4px solid var(--accent-blue);
     border-radius: 0 8px 8px 0;
     padding: 1rem 1.25rem;
     margin: 0.75rem 0;
     font-size: 0.92rem;
-    color: #023E58;
+    color: var(--text-primary);
 }
 
 .recommendation-box strong {
-    color: #0077B6;
+    color: var(--accent-blue);
 }
 
-/* Metric Card */
-.metric-card {
-    background: #FFFFFF;
-    border: 1px solid #E0F0F7;
-    border-radius: 10px;
-    padding: 1.25rem;
-    text-align: center;
-    box-shadow: 0 2px 8px rgba(0, 119, 182, 0.08);
-    transition: box-shadow 0.2s ease;
-}
-
-.metric-card:hover {
-    box-shadow: 0 4px 16px rgba(0, 119, 182, 0.18);
-}
-
-.metric-card .metric-value {
-    font-size: 2rem;
-    font-weight: 700;
-    color: #0077B6;
-    line-height: 1.1;
-}
-
-.metric-card .metric-label {
-    font-size: 0.82rem;
-    color: #5A7A8A;
-    margin-top: 0.3rem;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-
-/* Clinical Disclaimer */
+/* ── Clinical Disclaimer ────────────────────────────── */
 .clinical-disclaimer {
-    background-color: #FFF8E1;
-    border: 1px solid #FFD54F;
+    background: rgba(255, 213, 0, 0.08);
+    border: 1px solid rgba(255, 213, 0, 0.35);
     border-radius: 8px;
     padding: 0.85rem 1.25rem;
     font-size: 0.88rem;
-    color: #5D4037;
+    color: #ffd700;
     margin-bottom: 1.25rem;
 }
 
@@ -93,15 +355,23 @@ body {
     font-size: 1rem;
 }
 
-/* PACE Step Cards */
+/* ── PACE Step Cards (home page) ────────────────────── */
 .pace-step-card {
-    background: #FFFFFF;
-    border-top: 4px solid #0077B6;
+    background: var(--bg-card);
+    border-top: 4px solid var(--accent-blue);
     border-radius: 10px;
     padding: 1.25rem;
     text-align: center;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.07);
+    border-left: 1px solid rgba(0, 212, 255, 0.15);
+    border-right: 1px solid rgba(0, 212, 255, 0.15);
+    border-bottom: 1px solid rgba(0, 212, 255, 0.15);
     height: 100%;
+    transition: all 0.3s ease;
+}
+
+.pace-step-card:hover {
+    box-shadow: 0 0 20px rgba(0, 212, 255, 0.2);
+    transform: translateY(-3px);
 }
 
 .pace-step-card .step-icon {
@@ -110,39 +380,40 @@ body {
 }
 
 .pace-step-card h3 {
-    color: #0077B6;
+    color: var(--accent-blue);
     font-size: 1rem;
     font-weight: 700;
     margin: 0.3rem 0;
+    font-family: 'Orbitron', sans-serif;
 }
 
 .pace-step-card p {
     font-size: 0.82rem;
-    color: #5A7A8A;
+    color: var(--text-secondary);
     margin: 0;
 }
 
-/* Insight Box */
+/* ── Insight Box ────────────────────────────────────── */
 .insight-box {
-    background: linear-gradient(135deg, #E8F4F8 0%, #F0FBFF 100%);
-    border: 1px solid #B0DEF0;
+    background: rgba(124, 58, 237, 0.1);
+    border: 1px solid rgba(124, 58, 237, 0.3);
     border-radius: 10px;
     padding: 1rem 1.25rem;
     margin: 1rem 0;
     font-size: 0.92rem;
-    color: #02405E;
+    color: var(--text-primary);
 }
 
 .insight-box .insight-title {
     font-weight: 700;
-    color: #0077B6;
+    color: #a78bfa;
     margin-bottom: 0.4rem;
 }
 
-/* Best Model Badge */
+/* ── Best Model Badge ───────────────────────────────── */
 .best-model-badge {
-    background: linear-gradient(90deg, #0077B6, #00B4D8);
-    color: white;
+    background: linear-gradient(90deg, var(--accent-blue), var(--accent-green));
+    color: #0a0e1a;
     padding: 0.3rem 0.8rem;
     border-radius: 20px;
     font-size: 0.82rem;
@@ -151,7 +422,7 @@ body {
     margin-left: 0.5rem;
 }
 
-/* Table Styles */
+/* ── Styled Table ───────────────────────────────────── */
 .styled-table {
     border-collapse: collapse;
     width: 100%;
@@ -159,32 +430,132 @@ body {
 }
 
 .styled-table th {
-    background-color: #0077B6;
-    color: white;
+    background: rgba(0, 212, 255, 0.15);
+    color: var(--accent-blue);
     padding: 0.6rem 0.8rem;
     text-align: left;
+    border-bottom: 2px solid var(--accent-blue);
 }
 
 .styled-table td {
     padding: 0.5rem 0.8rem;
-    border-bottom: 1px solid #E0F0F7;
+    border-bottom: 1px solid rgba(0, 212, 255, 0.1);
+    color: var(--text-primary);
 }
 
 .styled-table tr:hover td {
-    background-color: #F0F9FF;
+    background: rgba(0, 212, 255, 0.05);
 }
 
-/* Responsive adjustments */
+/* ── File Card ──────────────────────────────────────── */
+.file-card {
+    background: var(--bg-card);
+    border: 1px solid rgba(0, 212, 255, 0.25);
+    border-radius: 16px;
+    padding: 1.25rem 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin: 1rem 0;
+}
+
+.file-card-info h4 {
+    margin: 0 0 0.3rem;
+    color: var(--accent-blue);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.95rem;
+}
+
+.file-card-info p {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+}
+
+/* ── Podium ─────────────────────────────────────────── */
+.podium-row {
+    display: flex;
+    gap: 1rem;
+    margin: 1rem 0;
+    flex-wrap: wrap;
+}
+
+.podium-card {
+    flex: 1;
+    min-width: 180px;
+    background: var(--bg-card);
+    border-radius: 16px;
+    padding: 1rem;
+    text-align: center;
+    border: 1px solid rgba(0, 212, 255, 0.2);
+    transition: all 0.3s ease;
+}
+
+.podium-card:hover {
+    box-shadow: 0 0 20px rgba(0, 212, 255, 0.3);
+    transform: translateY(-3px);
+}
+
+.podium-medal {
+    font-size: 2rem;
+    display: block;
+    margin-bottom: 0.4rem;
+}
+
+.podium-name {
+    color: var(--accent-blue);
+    font-weight: 700;
+    font-size: 0.9rem;
+}
+
+.podium-score {
+    color: var(--accent-green);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.1rem;
+    font-weight: 700;
+    margin-top: 0.3rem;
+}
+
+/* ── Risk Badge ─────────────────────────────────────── */
+.risk-badge {
+    display: inline-block;
+    padding: 0.6rem 1.5rem;
+    border-radius: 24px;
+    font-weight: 700;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1rem;
+    letter-spacing: 1px;
+    margin: 0.5rem 0;
+}
+
+/* ── Quick-Start Steps ──────────────────────────────── */
+.quickstart-step {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem 1rem;
+    background: rgba(0, 212, 255, 0.05);
+    border-left: 3px solid var(--accent-blue);
+    border-radius: 0 8px 8px 0;
+    margin: 0.5rem 0;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+}
+
+.quickstart-step:hover {
+    background: rgba(0, 212, 255, 0.1);
+    border-left-color: var(--accent-green);
+}
+
+/* ── Responsive ─────────────────────────────────────── */
 @media (max-width: 768px) {
-    .pace-header {
-        padding: 1rem 1.25rem;
+    .hero-banner {
+        padding: 2rem 1rem;
     }
-
-    .pace-header h1 {
-        font-size: 1.4rem;
-    }
-
-    .metric-card .metric-value {
+    .hero-banner h1 {
         font-size: 1.5rem;
+    }
+    .metric-card .metric-value {
+        font-size: 1.3rem;
     }
 }
