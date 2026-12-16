@@ -212,11 +212,10 @@ if train_button or st.session_state.get("models_trained", False):
         progress_bar = st.progress(0, text="Iniciando entrenamiento…")
 
         # Improvement #12 — custom HTML spinner
-        spinner_html = """<div style="display:flex;align-items:center;gap:12px;padding:16px;background:rgba(0,212,255,0.1);border-radius:12px;border:1px solid #00d4ff;">
-<div style="width:40px;height:40px;border:3px solid #0a0e1a;border-top:3px solid #00d4ff;border-radius:50%;animation:spin 1s linear infinite;"></div>
-<div style="color:#00d4ff;font-family:'Orbitron',sans-serif;">Entrenando modelos clínicos...</div>
-</div>
-<style>@keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}</style>"""
+        spinner_html = """<div style="display:flex;align-items:center;gap:12px;padding:16px;background:rgba(0,212,255,0.1);border-radius:12px;border:1px solid #00d4ff;margin:8px 0;">
+<div style="width:36px;height:36px;border:3px solid #0a0e1a;border-top:3px solid #00d4ff;border-radius:50%;animation:spin 1s linear infinite;"></div>
+<span style="color:#00d4ff;font-family:'Orbitron',sans-serif;font-size:14px;">Entrenando modelos clínicos...</span>
+</div><style>@keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}</style>"""
         spinner_placeholder = st.empty()
         spinner_placeholder.markdown(spinner_html, unsafe_allow_html=True)
 

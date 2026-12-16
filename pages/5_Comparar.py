@@ -7,7 +7,6 @@ Allows uploading a second dataset and comparing it against the first.
 import streamlit as st
 import pandas as pd
 import numpy as np
-import plotly.express as px
 import plotly.graph_objects as go
 from io import BytesIO
 import sys
@@ -31,25 +30,57 @@ if os.path.exists(_css_path):
         st.markdown(f"<style>{_f.read()}</style>", unsafe_allow_html=True)
 
 # ------------------------------------------------------------------
-# Header
+# PACE step indicator — all 4 steps shown as completed circles
 # ------------------------------------------------------------------
 st.markdown(
     """
-    <div class="pace-header">
-        <h1>⚖️ Comparar Datasets</h1>
-        <p>Compara tu dataset principal con un segundo dataset para evaluar su comparabilidad.</p>
+    <div style="display:flex;justify-content:center;gap:2rem;margin:1rem 0 1.5rem;flex-wrap:wrap;">
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;background:#00d4ff;color:#0a0e1a;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;
+                        box-shadow:0 0 16px #00d4ff;">1</div>
+            <div style="font-size:0.75rem;color:#00d4ff;margin-top:0.4rem;font-family:'Inter',sans-serif;">Plan</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;background:#00d4ff;color:#0a0e1a;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;
+                        box-shadow:0 0 16px #00d4ff;">2</div>
+            <div style="font-size:0.75rem;color:#00d4ff;margin-top:0.4rem;font-family:'Inter',sans-serif;">Análisis</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;background:#00d4ff;color:#0a0e1a;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;
+                        box-shadow:0 0 16px #00d4ff;">3</div>
+            <div style="font-size:0.75rem;color:#00d4ff;margin-top:0.4rem;font-family:'Inter',sans-serif;">Construir</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:48px;height:48px;border-radius:50%;background:#00d4ff;color:#0a0e1a;
+                        display:flex;align-items:center;justify-content:center;
+                        font-family:'Orbitron',sans-serif;font-weight:700;font-size:1rem;
+                        box-shadow:0 0 16px #00d4ff;">4</div>
+            <div style="font-size:0.75rem;color:#00d4ff;margin-top:0.4rem;font-family:'Inter',sans-serif;">Ejecutar</div>
+        </div>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
 # ------------------------------------------------------------------
+# Header
+# ------------------------------------------------------------------
+st.title("⚖️ Comparar Datasets")
+st.markdown("Compara tu dataset principal con un segundo dataset para evaluar su comparabilidad.")
+
+# ------------------------------------------------------------------
 # Guard: need first dataset
 # ------------------------------------------------------------------
-df1 = st.session_state.get("uploaded_df")
+df1 = st.session_state.get("df") or st.session_state.get("uploaded_df")
 
 if df1 is None:
-    st.warning("⚠️ Primero carga un dataset en el Paso 1 — Plan")
+    st.warning("Primero carga un dataset en el Paso 1 — Plan")
     st.stop()
 
 # ------------------------------------------------------------------
@@ -81,7 +112,10 @@ if df2 is None or df2.empty:
     st.error("El segundo archivo está vacío o no pudo procesarse.")
     st.stop()
 
-st.success(f"✅ Segundo dataset cargado: **{uploaded_file2.name}** — {df2.shape[0]:,} filas × {df2.shape[1]} columnas")
+st.success(
+    f"✅ Segundo dataset cargado: **{uploaded_file2.name}** — "
+    f"{df2.shape[0]:,} filas × {df2.shape[1]} columnas"
+)
 
 # ------------------------------------------------------------------
 # Side-by-side comparison
@@ -98,6 +132,10 @@ def dataset_summary(df: pd.DataFrame, label: str, target: str = None) -> dict:
     n_cols = df.shape[1]
     missing_pct = df.isnull().mean().mean() * 100
 
+    # dtypes summary
+    dtype_counts = df.dtypes.astype(str).value_counts().to_dict()
+    dtype_str = ", ".join(f"{v} {k}" for k, v in dtype_counts.items())
+
     class_balance = "N/A"
     if target and target in df.columns:
         vc = df[target].value_counts()
@@ -111,68 +149,68 @@ def dataset_summary(df: pd.DataFrame, label: str, target: str = None) -> dict:
         "cols": n_cols,
         "missing_pct": missing_pct,
         "class_balance": class_balance,
+        "dtype_str": dtype_str,
     }
 
 
-s1 = dataset_summary(df1, "Dataset 1 (Principal)", target_col)
-s2 = dataset_summary(df2, "Dataset 2 (Comparación)", target_col)
+s1 = dataset_summary(df1, "📁 Dataset Principal", target_col)
+s2 = dataset_summary(df2, "📁 Dataset de Comparación", target_col)
 
 with col_left:
-    st.markdown(
-        f"""
-        <div class="metric-card">
-            <div class="metric-label">{s1['label']}</div>
-            <div class="metric-value">{s1['rows']:,}</div>
-            <div class="metric-sublabel">filas × {s1['cols']} columnas</div>
-            <hr style="border-color:rgba(0,212,255,0.2);margin:0.5rem 0;">
-            <p style="font-size:0.85rem;color:#8892a4;">
-                📉 Valores faltantes: {s1['missing_pct']:.1f}%<br>
-                🏷️ Clase más frecuente: {s1['class_balance']}
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown(f"### {s1['label']}")
+    st.metric("Filas", f"{s1['rows']:,}")
+    st.metric("Columnas", s1['cols'])
+    st.metric("Valores faltantes", f"{s1['missing_pct']:.1f}%")
+    st.write(f"**Tipos de datos:** {s1['dtype_str']}")
+    if target_col and target_col in df1.columns:
+        st.write(f"**Balance de clases:** {s1['class_balance']}")
 
 with col_right:
+    st.markdown(f"### {s2['label']}")
+    st.metric("Filas", f"{s2['rows']:,}")
+    st.metric("Columnas", s2['cols'])
+    st.metric("Valores faltantes", f"{s2['missing_pct']:.1f}%")
+    st.write(f"**Tipos de datos:** {s2['dtype_str']}")
+    if target_col and target_col in df2.columns:
+        st.write(f"**Balance de clases:** {s2['class_balance']}")
+
+# ------------------------------------------------------------------
+# Column analysis
+# ------------------------------------------------------------------
+st.subheader("🔗 Análisis de Columnas")
+
+try:
+    set1 = set(df1.columns)
+    set2 = set(df2.columns)
+    shared_cols = sorted(set1 & set2)
+    only_in_1 = sorted(set1 - set2)
+    only_in_2 = sorted(set2 - set1)
+    union_cols = set1 | set2
+    col_overlap_pct = len(shared_cols) / max(len(union_cols), 1) * 100
+
     st.markdown(
         f"""
-        <div class="metric-card">
-            <div class="metric-label">{s2['label']}</div>
-            <div class="metric-value">{s2['rows']:,}</div>
-            <div class="metric-sublabel">filas × {s2['cols']} columnas</div>
-            <hr style="border-color:rgba(0,212,255,0.2);margin:0.5rem 0;">
-            <p style="font-size:0.85rem;color:#8892a4;">
-                📉 Valores faltantes: {s2['missing_pct']:.1f}%<br>
-                🏷️ Clase más frecuente: {s2['class_balance']}
-            </p>
+        <div style="background:rgba(0,212,255,0.08);border:1px solid rgba(0,212,255,0.3);
+                    border-radius:8px;padding:14px 18px;margin:0.5rem 0;">
+            <strong style="color:#00d4ff;">Columnas compartidas ({len(shared_cols)}):</strong>
+            <span style="color:#e8f4fd;"> {', '.join(shared_cols[:10])}{'…' if len(shared_cols) > 10 else ''}</span><br>
+            <strong style="color:#00ff88;">Solo en Dataset 1 ({len(only_in_1)}):</strong>
+            <span style="color:#e8f4fd;"> {', '.join(only_in_1[:10]) if only_in_1 else '—'}{'…' if len(only_in_1) > 10 else ''}</span><br>
+            <strong style="color:#ffaa00;">Solo en Dataset 2 ({len(only_in_2)}):</strong>
+            <span style="color:#e8f4fd;"> {', '.join(only_in_2[:10]) if only_in_2 else '—'}{'…' if len(only_in_2) > 10 else ''}</span><br>
+            <strong style="color:#00d4ff;">Solapamiento de columnas:</strong>
+            <span style="color:#e8f4fd;"> {col_overlap_pct:.1f}%</span>
         </div>
         """,
         unsafe_allow_html=True,
     )
+except Exception as exc:
+    st.error(f"Error en análisis de columnas: {exc}")
+    shared_cols = []
+    col_overlap_pct = 0.0
 
 # ------------------------------------------------------------------
-# Column overlap
-# ------------------------------------------------------------------
-st.subheader("🔗 Solapamiento de Columnas")
-
-shared_cols = [c for c in df1.columns if c in df2.columns]
-col_overlap_pct = len(shared_cols) / max(len(df1.columns), len(df2.columns)) * 100
-
-st.markdown(
-    f"""
-    <div class="recommendation-box">
-        <strong>Columnas compartidas:</strong> {len(shared_cols)} de
-        {max(len(df1.columns), len(df2.columns))} columnas
-        ({col_overlap_pct:.1f}% solapamiento)<br>
-        <em>{', '.join(shared_cols[:10])}{'…' if len(shared_cols) > 10 else ''}</em>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
-# ------------------------------------------------------------------
-# Overlay distribution for shared numeric columns (up to 5)
+# Distribution overlay for each shared numeric column (up to 5)
 # ------------------------------------------------------------------
 shared_numeric = [
     c for c in shared_cols
@@ -183,25 +221,36 @@ if shared_numeric:
     st.subheader("📈 Distribuciones comparadas (columnas numéricas compartidas)")
 
     for col_name in shared_numeric[:5]:
-        df1_hist = df1[[col_name]].dropna().copy()
-        df1_hist["Dataset"] = "Dataset 1"
-        df2_hist = df2[[col_name]].dropna().copy()
-        df2_hist["Dataset"] = "Dataset 2"
-        combined = pd.concat([df1_hist, df2_hist], ignore_index=True)
+        try:
+            vals1 = df1[col_name].dropna().tolist()
+            vals2 = df2[col_name].dropna().tolist()
 
-        fig_overlay = px.histogram(
-            combined,
-            x=col_name,
-            color="Dataset",
-            barmode="overlay",
-            opacity=0.7,
-            template="plotly_dark",
-            title=f"Distribución comparada — {col_name}",
-            color_discrete_sequence=["#00d4ff", "#7c3aed"],
-            nbins=40,
-        )
-        fig_overlay.update_layout(margin=dict(t=50, b=30))
-        st.plotly_chart(fig_overlay, use_container_width=True)
+            fig_overlay = go.Figure()
+            fig_overlay.add_trace(go.Histogram(
+                x=vals1,
+                name="Dataset 1",
+                marker_color="#00d4ff",
+                opacity=0.7,
+                nbinsx=40,
+            ))
+            fig_overlay.add_trace(go.Histogram(
+                x=vals2,
+                name="Dataset 2",
+                marker_color="#00ff88",
+                opacity=0.7,
+                nbinsx=40,
+            ))
+            fig_overlay.update_layout(
+                barmode="overlay",
+                title=f"Distribución comparada — {col_name}",
+                template="plotly_dark",
+                margin=dict(t=50, b=30),
+                xaxis_title=col_name,
+                yaxis_title="Frecuencia",
+            )
+            st.plotly_chart(fig_overlay, use_container_width=True)
+        except Exception as exc:
+            st.error(f"Error graficando {col_name}: {exc}")
 else:
     st.info("No se encontraron columnas numéricas compartidas para comparar distribuciones.")
 
@@ -210,18 +259,37 @@ else:
 # ------------------------------------------------------------------
 st.subheader("⚖️ Evaluación de Comparabilidad")
 
-# 2x row count rule: neither dataset is more than 2x the other
-_row_ratio = max(len(df1), len(df2)) / max(min(len(df1), len(df2)), 1)
-_rows_within_2x = _row_ratio <= 2.0
+try:
+    _row_ratio = max(len(df1), len(df2)) / max(min(len(df1), len(df2)), 1)
+    _rows_ok = 0.5 <= (min(len(df1), len(df2)) / max(max(len(df1), len(df2)), 1)) <= 2.0
 
-if col_overlap_pct >= 70 and _rows_within_2x:
-    st.success("✅ Datasets comparables")
-elif col_overlap_pct >= 40:
-    st.warning("⚠️ Comparabilidad moderada")
-else:
-    st.error("❌ Datasets muy diferentes")
+    if col_overlap_pct >= 70 and _rows_ok:
+        st.markdown(
+            '<div style="background:#00aa44;padding:0.6rem 1.5rem;border-radius:24px;'
+            'font-weight:700;font-family:Orbitron,sans-serif;color:#fff;'
+            'display:inline-block;margin:0.5rem 0;font-size:1rem;">✅ Datasets comparables</div>',
+            unsafe_allow_html=True,
+        )
+    elif col_overlap_pct >= 40:
+        st.markdown(
+            '<div style="background:#cc8800;padding:0.6rem 1.5rem;border-radius:24px;'
+            'font-weight:700;font-family:Orbitron,sans-serif;color:#fff;'
+            'display:inline-block;margin:0.5rem 0;font-size:1rem;">⚠️ Comparabilidad moderada</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            '<div style="background:#cc2222;padding:0.6rem 1.5rem;border-radius:24px;'
+            'font-weight:700;font-family:Orbitron,sans-serif;color:#fff;'
+            'display:inline-block;margin:0.5rem 0;font-size:1rem;">❌ Datasets muy diferentes</div>',
+            unsafe_allow_html=True,
+        )
+except Exception as exc:
+    st.error(f"Error en evaluación de comparabilidad: {exc}")
 
+# ------------------------------------------------------------------
 # Summary radar comparing both datasets
+# ------------------------------------------------------------------
 st.subheader("📡 Radar de Comparación")
 
 try:
@@ -239,7 +307,7 @@ try:
     vals2 = _quality_scores(df2)
 
     fig_comp_radar = go.Figure()
-    for label, vals, color in [("Dataset 1", vals1, "#00d4ff"), ("Dataset 2", vals2, "#7c3aed")]:
+    for label, vals, color in [("Dataset 1", vals1, "#00d4ff"), ("Dataset 2", vals2, "#00ff88")]:
         closed = vals + [vals[0]]
         fig_comp_radar.add_trace(go.Scatterpolar(
             r=closed,

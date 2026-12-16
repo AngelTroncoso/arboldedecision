@@ -139,14 +139,14 @@ metric_names_es = {
 }
 
 _metric_help = {
-    "accuracy": "Proporción de predicciones correctas sobre el total.",
+    "accuracy": "Porcentaje de predicciones correctas sobre el total",
     "precision": "De los casos predichos positivos, cuántos son realmente positivos.",
     "recall": "De todos los casos positivos reales, cuántos fueron detectados.",
-    "f1": "Media armónica de precisión y recall.",
-    "roc_auc": "Área bajo la curva ROC. 1.0 = perfecto, 0.5 = azar.",
+    "f1": "Media armónica entre precisión y recall. Útil cuando las clases están desbalanceadas",
+    "roc_auc": "Área bajo la curva ROC. 1.0 = perfecto, 0.5 = aleatorio",
     "mae": "Error absoluto medio entre predicciones y valores reales.",
-    "rmse": "Raíz del error cuadrático medio. Penaliza errores grandes.",
-    "r2": "Coeficiente de determinación. 1.0 = varianza explicada perfectamente.",
+    "rmse": "Error cuadrático medio. Mismas unidades que la variable objetivo",
+    "r2": "Coeficiente de determinación. Proporción de varianza explicada por el modelo",
     "adj_r2": "R² ajustado por el número de predictores.",
 }
 
@@ -665,28 +665,54 @@ st.subheader("8. Descargas")
 
 def generate_rich_report(session_state) -> str:
     """Generate a rich HTML report from session_state data."""
+    import plotly.graph_objects as go  # local import to avoid circular issues
+
     _best_model_name = session_state.get("best_model_name", "N/A")
     _clinical_context = session_state.get("clinical_context", "General")
     _target_col = session_state.get("target_col", "N/A")
-    _problem_type = "Clasificación" if session_state.get("problem_type", "classification") == "classification" else "Regresión"
+    _problem_type_raw = session_state.get("problem_type", "classification")
+    _problem_type = "Clasificación" if _problem_type_raw == "classification" else "Regresión"
     _eval_res = session_state.get("evaluation_results") or {}
     _all_results = session_state.get("all_model_results") or {}
     _feature_names = session_state.get("feature_names_out", [])
     _best_model_obj = session_state.get("best_model")
-    _last_pred = session_state.get("last_individual_prediction")
+    _last_pred = session_state.get("last_prediction") or session_state.get("last_individual_prediction")
     _elbow_pt = session_state.get("elbow_point")
+    _df = session_state.get("uploaded_df")
 
-    # Metrics table rows
+    # Dataset shape
+    _shape_str = f"{_df.shape[0]:,} filas × {_df.shape[1]} columnas" if _df is not None else "N/A"
+
+    # Best model top metric score
+    _best_score_val = session_state.get("best_score")
+    _best_score_str = f"{_best_score_val:.4f}" if isinstance(_best_score_val, float) else "N/A"
+
+    # Metric names map
     metric_names_map = {
         "accuracy": "Exactitud", "precision": "Precisión", "recall": "Recall",
         "f1": "F1-Score", "roc_auc": "AUC-ROC",
         "mae": "MAE", "rmse": "RMSE", "r2": "R²", "adj_r2": "R² Ajustado",
     }
+
+    # Metrics table rows (Mejor Modelo section)
     metrics_rows = "".join(
         f"<tr><td>{metric_names_map.get(k, k)}</td><td><strong>{v:.4f}</strong></td></tr>"
         for k, v in _eval_res.items()
         if isinstance(v, float)
     )
+
+    # Best model params (trimmed to 5 key params)
+    _best_params_html = ""
+    if _best_model_obj is not None:
+        try:
+            _all_params = _best_model_obj.get_params()
+            _top5_params = dict(list(_all_params.items())[:5])
+            _best_params_html = "".join(
+                f"<tr><td>{k}</td><td>{v}</td></tr>"
+                for k, v in _top5_params.items()
+            )
+        except Exception:
+            _best_params_html = ""
 
     # Feature importances
     imp_rows = ""
@@ -701,71 +727,131 @@ def generate_rich_report(session_state) -> str:
         except Exception:
             pass
 
-    # Models comparison table
+    # Models comparison table (all metrics)
     models_rows = ""
     for name, res in _all_results.items():
         tm = res.get("test_metrics", {})
-        acc = tm.get("accuracy", tm.get("r2", float("nan")))
         cv = res.get("cv_score", float("nan"))
-        models_rows += f"<tr><td>{name}</td><td>{cv:.4f}</td><td>{acc:.4f}</td></tr>"
+        metric_key = "accuracy" if _problem_type_raw == "classification" else "r2"
+        primary_score = tm.get(metric_key, float("nan"))
+        f1_val = tm.get("f1", "")
+        auc_val = tm.get("roc_auc", "")
+        rmse_val = tm.get("rmse", "")
+        r2_val = tm.get("r2", "")
+        extra = ""
+        if _problem_type_raw == "classification":
+            extra = (
+                f"<td>{f1_val:.4f if isinstance(f1_val, float) else 'N/A'}</td>"
+                f"<td>{auc_val:.4f if isinstance(auc_val, float) else 'N/A'}</td>"
+            )
+        else:
+            extra = (
+                f"<td>{rmse_val:.4f if isinstance(rmse_val, float) else 'N/A'}</td>"
+                f"<td>{r2_val:.4f if isinstance(r2_val, float) else 'N/A'}</td>"
+            )
+        models_rows += (
+            f"<tr><td>{name}</td><td>{cv:.4f}</td>"
+            f"<td>{primary_score:.4f if isinstance(primary_score, float) else 'N/A'}</td>"
+            f"{extra}</tr>"
+        )
 
-    # Individual prediction
+    models_header_extra = (
+        "<th>F1</th><th>AUC-ROC</th>"
+        if _problem_type_raw == "classification"
+        else "<th>RMSE</th><th>R²</th>"
+    )
+
+    # Plotly chart embed (model comparison bar chart)
+    _chart_html = ""
+    if _all_results:
+        try:
+            metric_key_chart = "accuracy" if _problem_type_raw == "classification" else "r2"
+            names_chart = []
+            scores_chart = []
+            for name, res in _all_results.items():
+                tm = res.get("test_metrics", {})
+                score = tm.get(metric_key_chart, float("nan"))
+                if not (isinstance(score, float) and score != score):  # skip NaN
+                    names_chart.append(name)
+                    scores_chart.append(float(score) if isinstance(score, float) else 0.0)
+            if names_chart:
+                fig_bar = go.Figure(go.Bar(
+                    x=names_chart,
+                    y=scores_chart,
+                    marker_color=["#00d4ff" if n == _best_model_name else "#7c3aed" for n in names_chart],
+                ))
+                fig_bar.update_layout(
+                    title="Comparación de Modelos",
+                    template="plotly_dark",
+                    margin=dict(t=50, b=40, l=40, r=20),
+                    yaxis_title="Score",
+                )
+                _chart_html = fig_bar.to_html(full_html=False, include_plotlyjs="cdn")
+        except Exception:
+            _chart_html = ""
+
+    # Individual prediction section
     ind_pred_html = ""
     if _last_pred:
-        p_val = _last_pred.get("prediction", "N/A")
+        p_val = _last_pred.get("prediction", _last_pred.get("result", "N/A"))
         p_proba = _last_pred.get("proba")
         proba_str = f"{p_proba*100:.1f}%" if p_proba is not None else "N/A"
         ind_pred_html = f"""
-        <h2>Predicción Individual (última)</h2>
+        <h2>Predicción Individual</h2>
         <p>Resultado: <strong>{p_val}</strong> | Probabilidad de riesgo: <strong>{proba_str}</strong></p>
         """
+    else:
+        ind_pred_html = """
+        <h2>Predicción Individual</h2>
+        <p>No se realizó predicción individual</p>
+        """
 
-    # Context steps
-    context_steps_map = {
-        "Oncología": [
-            "Validar el modelo con datos de un segundo centro hospitalario.",
-            "Revisar los biomarcadores más importantes con el equipo de oncología.",
-        ],
-        "Cardiología": [
-            "Validar con la escala de Framingham o SCORE como referencia externa.",
-            "Incluir variables de estilo de vida si están disponibles.",
-        ],
-        "Diabetes": [
-            "Comparar las predicciones con el criterio ADA para diagnóstico de diabetes.",
-            "Incluir HbA1c y glucosa en ayunas si no están presentes.",
-        ],
-    }
-    _steps = context_steps_map.get(_clinical_context, [
-        "Validar el modelo con datos externos.",
-        "Revisar con el equipo clínico las variables de mayor importancia.",
-        "Documentar las limitaciones del modelo.",
-    ])
-    steps_html = "".join(f"<li>{s}</li>" for s in _steps)
+    # Recomendaciones: top 5 feature names with mean value
+    recom_html = ""
+    if _best_model_obj is not None and _feature_names and _df is not None:
+        try:
+            from utils.models import get_feature_importances as _get_fi
+            imp_df_r2 = _get_fi(_best_model_obj, _feature_names)
+            top5_feats = imp_df_r2.head(5)
+            recom_items = []
+            for _, row in top5_feats.iterrows():
+                feat = row["feature"]
+                mean_val = ""
+                if feat in _df.columns and pd.api.types.is_numeric_dtype(_df[feat]):
+                    mean_val = f" (media: {_df[feat].mean():.4f})"
+                recom_items.append(f"<li><strong>{feat}</strong>{mean_val}</li>")
+            recom_html = "<ul>" + "".join(recom_items) + "</ul>"
+        except Exception:
+            recom_html = "<p>No disponible</p>"
+    else:
+        recom_html = "<p>No disponible</p>"
 
-    generated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    generated_at = datetime.now().strftime("%Y-%m-%d %H:%M")
 
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Reporte Clínico PACE</title>
+    <title>PACE Clinical Analysis — Reporte Clínico</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Inter:wght@300;400;600&display=swap');
         :root {{
             --bg: #0a0e1a; --bg2: #0d1224; --accent: #00d4ff; --green: #00ff88;
-            --text: #e8f4fd; --muted: #8892a4;
+            --text: #ffffff; --muted: #8892a4;
         }}
         body {{ font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text);
                 max-width: 960px; margin: 40px auto; padding: 0 24px; }}
         h1 {{ font-family: 'Orbitron', sans-serif; color: var(--accent);
-              border-bottom: 2px solid var(--accent); padding-bottom: 10px; }}
+              border-bottom: 2px solid var(--accent); padding-bottom: 10px; font-size: 1.6rem; }}
         h2 {{ color: var(--accent); font-family: 'Orbitron', sans-serif;
               font-size: 1rem; margin-top: 2rem; letter-spacing: 1px; }}
-        table {{ border-collapse: collapse; width: 100%; margin: 1rem 0; }}
+        table {{ border-collapse: collapse; width: 100%; margin: 1rem 0;
+                 border: 1px solid rgba(0,212,255,0.3); }}
         th {{ background: rgba(0,212,255,0.15); color: var(--accent); padding: 10px;
-              text-align: left; border-bottom: 2px solid var(--accent); }}
-        td {{ padding: 8px 10px; border-bottom: 1px solid rgba(0,212,255,0.1); color: var(--text); }}
+              text-align: left; border-bottom: 2px solid var(--accent);
+              border: 1px solid rgba(0,212,255,0.3); }}
+        td {{ padding: 8px 10px; border: 1px solid rgba(0,212,255,0.15); color: var(--text); }}
         tr:hover td {{ background: rgba(0,212,255,0.05); }}
         .disclaimer {{ background: rgba(255,213,0,0.08); border: 1px solid rgba(255,213,0,0.35);
                        border-radius: 8px; padding: 12px 16px; color: #ffd700; margin: 1.5rem 0; }}
@@ -774,50 +860,55 @@ def generate_rich_report(session_state) -> str:
                   font-size: 0.85rem; font-weight: 700; display: inline-block; }}
         footer {{ margin-top: 3rem; color: var(--muted); font-size: 0.8rem; text-align: center;
                   border-top: 1px solid rgba(0,212,255,0.1); padding-top: 1rem; }}
-        ol li, ul li {{ margin: 0.4rem 0; color: var(--text); }}
+        ul li, ol li {{ margin: 0.4rem 0; color: var(--text); }}
     </style>
 </head>
 <body>
-    <h1>🏥 Reporte Clínico — Framework PACE</h1>
+    <h1>🏥 PACE Clinical Analysis</h1>
+    <p style="color:var(--muted); font-size:0.85rem;">Generado: {generated_at}</p>
 
     <div class="disclaimer">
-        ⚠️ <strong>Aviso Legal:</strong> Este análisis es solo para fines educativos/investigación.
-        No reemplaza el criterio médico profesional.
+        ⚠️ <strong>Aviso Legal (Disclaimer Clínico):</strong> Este análisis es solo para fines
+        educativos e investigación. No reemplaza el criterio médico profesional ni constituye
+        consejo clínico. Los resultados deben ser validados por profesionales de la salud antes
+        de cualquier uso en entornos clínicos.
     </div>
 
     <h2>Resumen Ejecutivo</h2>
-    <p>Mejor modelo: <span class="badge">⭐ {_best_model_name}</span> &nbsp;|&nbsp;
-       Contexto: <strong>{_clinical_context}</strong> &nbsp;|&nbsp;
-       Variable objetivo: <strong>{_target_col}</strong> &nbsp;|&nbsp;
-       Tipo: <strong>{_problem_type}</strong></p>
-    {"<p>Punto del codo detectado en <strong>n_estimators = " + str(_elbow_pt) + "</strong>.</p>" if _elbow_pt else ""}
+    <p>Dataset: <strong>{_shape_str}</strong> &nbsp;|&nbsp;
+       Tipo de problema: <strong>{_problem_type}</strong><br>
+       Mejor modelo: <span class="badge">⭐ {_best_model_name}</span> &nbsp;|&nbsp;
+       Score CV: <strong>{_best_score_str}</strong> &nbsp;|&nbsp;
+       Contexto clínico: <strong>{_clinical_context}</strong><br>
+       Variable objetivo: <strong>{_target_col}</strong></p>
 
-    <h2>Métricas de Rendimiento</h2>
+    <h2>Modelos Evaluados</h2>
+    <table>
+        <tr><th>Modelo</th><th>Score CV</th><th>Score Test</th>{models_header_extra}</tr>
+        {models_rows if models_rows else "<tr><td colspan='5'>No disponible</td></tr>"}
+    </table>
+
+    {_chart_html}
+
+    <h2>Mejor Modelo: {_best_model_name}</h2>
+    <h2 style="font-size:0.85rem;">Hiperparámetros</h2>
+    <table>
+        <tr><th>Parámetro</th><th>Valor</th></tr>
+        {_best_params_html if _best_params_html else "<tr><td colspan='2'>No disponible</td></tr>"}
+    </table>
+    <h2 style="font-size:0.85rem;">Métricas de Rendimiento</h2>
     <table>
         <tr><th>Métrica</th><th>Valor</th></tr>
         {metrics_rows if metrics_rows else "<tr><td colspan='2'>No disponible</td></tr>"}
     </table>
 
-    <h2>Comparación de Modelos</h2>
-    <table>
-        <tr><th>Modelo</th><th>Score CV</th><th>Score Test</th></tr>
-        {models_rows if models_rows else "<tr><td colspan='3'>No disponible</td></tr>"}
-    </table>
-
-    <h2>Importancia de Características (Top 15)</h2>
-    <table>
-        <tr><th>Característica</th><th>Importancia</th></tr>
-        {imp_rows if imp_rows else "<tr><td colspan='2'>No disponible</td></tr>"}
-    </table>
-
     {ind_pred_html}
 
-    <h2>Recomendaciones Clínicas</h2>
-    <ol>{steps_html}</ol>
+    <h2>Recomendaciones — Top 5 Variables</h2>
+    {recom_html}
 
     <footer>
-        Generado el {generated_at} |
-        Disclaimer: Este reporte es solo orientativo y no reemplaza el criterio médico profesional.
+        Generado por PACE Clinical Analysis App &nbsp;|&nbsp; {generated_at}
     </footer>
 </body>
 </html>"""
@@ -849,7 +940,7 @@ with col_dl2:
         st.download_button(
             label="📄 Descargar Reporte HTML",
             data=rich_report.encode("utf-8"),
-            file_name="reporte_pace_clinico.html",
+            file_name="reporte_clinico.html",
             mime="text/html",
         )
         st.caption("Abre el archivo .html en cualquier navegador para ver el reporte completo.")
@@ -870,9 +961,9 @@ with col_dl3:
         if metrics_rows_list:
             metrics_csv_df = pd.DataFrame(metrics_rows_list)
             st.download_button(
-                label="📊 Descargar métricas (.csv)",
+                label="📊 Descargar Métricas CSV",
                 data=metrics_csv_df.to_csv(index=False).encode("utf-8"),
-                file_name="metricas_modelos_pace.csv",
+                file_name="metricas_modelos.csv",
                 mime="text/csv",
             )
         else:
