@@ -738,20 +738,25 @@ def generate_rich_report(session_state) -> str:
         auc_val = tm.get("roc_auc", "")
         rmse_val = tm.get("rmse", "")
         r2_val = tm.get("r2", "")
+        primary_score_str = f"{primary_score:.4f}" if isinstance(primary_score, float) else "N/A"
+        f1_str = f"{f1_val:.4f}" if isinstance(f1_val, float) else "N/A"
+        auc_str = f"{auc_val:.4f}" if isinstance(auc_val, float) else "N/A"
+        rmse_str = f"{rmse_val:.4f}" if isinstance(rmse_val, float) else "N/A"
+        r2_str = f"{r2_val:.4f}" if isinstance(r2_val, float) else "N/A"
         extra = ""
         if _problem_type_raw == "classification":
             extra = (
-                f"<td>{f1_val:.4f if isinstance(f1_val, float) else 'N/A'}</td>"
-                f"<td>{auc_val:.4f if isinstance(auc_val, float) else 'N/A'}</td>"
+                f"<td>{f1_str}</td>"
+                f"<td>{auc_str}</td>"
             )
         else:
             extra = (
-                f"<td>{rmse_val:.4f if isinstance(rmse_val, float) else 'N/A'}</td>"
-                f"<td>{r2_val:.4f if isinstance(r2_val, float) else 'N/A'}</td>"
+                f"<td>{rmse_str}</td>"
+                f"<td>{r2_str}</td>"
             )
         models_rows += (
             f"<tr><td>{name}</td><td>{cv:.4f}</td>"
-            f"<td>{primary_score:.4f if isinstance(primary_score, float) else 'N/A'}</td>"
+            f"<td>{primary_score_str}</td>"
             f"{extra}</tr>"
         )
 
